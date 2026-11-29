@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tumbleworks — Physics Sandbox</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2015; font-family: system-ui, -apple-system, sans-serif; }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+  header { background: #3a2a18; color: #f7ead2; padding: 6px 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 6px 0 0; letter-spacing: 1px; }
+  #toolbar { display: flex; gap: 5px; flex-wrap: wrap; }
+  .tool-btn, .action-btn, .level-btn {
+    background: #5a4023; color: #f7ead2; border: 2px solid #7a5a33; border-radius: 8px;
+    padding: 5px 10px; font-size: 13px; cursor: pointer;
+  }
+  .tool-btn:hover, .action-btn:hover, .level-btn:hover { background: #6f4f2b; }
+  .tool-btn.active, .level-btn.active { background: #c98f4e; color: #241708; border-color: #f2c14e; font-weight: bold; }
+  #actions { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+  #level-bar { background: #2b2015; padding: 4px 12px; display: flex; gap: 6px; align-items: center; }
+  #level-bar span { color: #c9a86a; font-size: 13px; margin-right: 4px; }
+  #stage { flex: 1; min-height: 0; overflow: hidden; position: relative; display: flex; justify-content: center; background: #1d150c; }
+  #game { width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
+  #hud { background: #3a2a18; color: #f7ead2; padding: 6px 14px; display: flex; gap: 22px; font-size: 14px; align-items: center; }
+  #hud b { color: #f2c14e; }
+  #status-line { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(20, 12, 4, 0.55); z-index: 5; }
+  .overlay.hidden { display: none; }
+  .card { background: #fff8e6; color: #3a2a18; border-radius: 14px; padding: 24px 30px; max-width: 520px; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+  .card h2 { margin: 0 0 10px; }
+  .card p { margin: 8px 0; line-height: 1.5; }
+  .card kbd { background: #e8d3ae; border: 1px solid #b98d4f; border-radius: 4px; padding: 1px 6px; font-family: inherit; }
+  .card .row { display: flex; gap: 10px; margin-top: 16px; }
+  .card button { background: #c98f4e; color: #241708; border: none; border-radius: 8px; padding: 10px 16px; font-size: 15px; font-weight: bold; cursor: pointer; }
+  .card button:hover { background: #d9a860; }
+  #clear-stars { font-size: 30px; color: #e8a91c; letter-spacing: 4px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🛠 TUMBLEWORKS</h1>
+    <div id="toolbar" aria-label="Build tools"></div>
+    <div id="actions">
+      <button type="button" class="action-btn" id="btn-pause" title="Pause / resume (Space)">⏸ Pause</button>
+      <button type="button" class="action-btn" id="btn-clear" title="Remove all parts (C)">🧹 Clear</button>
+      <button type="button" class="action-btn" id="btn-arrows" title="Show velocity arrows (G)">➶ Arrows off</button>
+      <button type="button" class="action-btn" id="btn-sound" title="Toggle sound">🔊 Sound on</button>
+      <button type="button" class="action-btn" id="btn-mode" title="Switch between Free Build and Challenge">🏆 Challenge</button>
+      <button type="button" class="action-btn" id="btn-help" title="How to play (H)">❓ Help</button>
+    </div>
+  </header>
+  <div id="level-bar"><span>Challenge levels:</span></div>
+  <div id="stage">
+    <canvas id="game" aria-label="Tumbleworks physics sandbox: build structures from blocks, planks, balls and wheels, then knock them down"></canvas>
+    <div id="help-overlay" class="overlay hidden">
+      <div class="card">
+        <h2>How to play Tumbleworks</h2>
+        <p><b>Build:</b> pick a part in the toolbar, then click the yard to place it. Drag the ghost to aim, press <kbd>R</kbd> to rotate it.</p>
+        <p><b>Move &amp; throw:</b> use the Grab tool (or drag any part directly) — fling parts to smash things.</p>
+        <p><b>Pin:</b> bolt a part in place so it hangs in the air. Click it again to free it.</p>
+        <p><b>Erase:</b> click a part to delete it, or right-click anywhere.</p>
+        <p><b>Challenge:</b> knock every red target crate below the red line using as few parts as you can. Fewer parts and faster clears earn more stars.</p>
+        <p><b>Keys:</b> <kbd>1</kbd>–<kbd>8</kbd> tools · <kbd>Space</kbd> pause · <kbd>R</kbd> rotate · <kbd>C</kbd> clear · <kbd>G</kbd> velocity arrows · <kbd>H</kbd> help</p>
+        <div class="row"><button type="button" id="help-close">Got it — build something!</button></div>
+      </div>
+    </div>
+    <div id="level-clear" class="overlay hidden">
+      <div class="card">
+        <h2>🎉 Level Clear!</h2>
+        <p id="clear-stars">★★★</p>
+        <p id="clear-score">+0 points</p>
+        <div class="row">
+          <button type="button" id="clear-next">Next level →</button>
+          <button type="button" id="clear-replay">Replay</button>
+          <button type="button" id="clear-free">Free Build</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="hud">
+    <span id="status-line" role="status"></span>
+    <span id="hud-mode"><b>Free Build</b></span>
+    <span id="hud-parts">Parts: 0</span>
+    <span id="hud-chaos">Chaos: 0%</span>
+    <span id="hud-score">Score: 0</span>
+  </div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
